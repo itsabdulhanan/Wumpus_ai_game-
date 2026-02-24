@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wumpus World</title>
+  <link rel="stylesheet" href="index.css">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400;600&display=swap"
+    rel="stylesheet">
+  <style>
+    /* ── Human Agent Animations ── */
+    .agent-svg {
+      overflow: visible;
+    }
+
+    /* Walking */
+    @keyframes legL {
+
+      0%,
+      100% {
+        transform: rotate(-24deg)
+      }
+
+      50% {
+        transform: rotate(24deg)
+      }
+    }
+
+    @keyframes legR {
+
+      0%,
+      100% {
+        transform: rotate(24deg)
+      }
+
+      50% {
+        transform: rotate(-24deg)
+      }
+    }
+
+    @keyframes armL {
+
+      0%,
+      100% {
+        transform: rotate(24deg)
+      }
+
+      50% {
+        transform: rotate(-24deg)
+      }
+    }
+
+    @keyframes armR {
+
+      0%,
+      100% {
+        transform: rotate(-24deg)
+      }
+
+      50% {
+        transform: rotate(24deg)
+      }
+    }
+
+    @keyframes bob {
+
+      0%,
+      100% {
+        transform: translateY(0)
+      }
+
+      50% {
+        transform: translateY(-4px)
+      }
+    }
+
+    .walking .leg-left {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: legL .32s ease-in-out infinite;
+    }
+
+    .walking .leg-right {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: legR .32s ease-in-out infinite;
+    }
+
+    .walking .arm-left {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: armL .32s ease-in-out infinite;
+    }
+
+    .walking .arm-right {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: armR .32s ease-in-out infinite;
+    }
+
+    .walking .body-group {
+      animation: bob .32s ease-in-out infinite;
+    }
+
+    /* Grab – arms swing up, gold coin floats */
+    @keyframes grabL {
+      0% {
+        transform: rotate(0)
+      }
+
+      35% {
+        transform: rotate(-85deg)
+      }
+
+      80% {
+        transform: rotate(-70deg)
+      }
+
+      100% {
+        transform: rotate(0)
+      }
+    }
+
+    @keyframes grabR {
+      0% {
+        transform: rotate(0)
+      }
+
+      35% {
+        transform: rotate(85deg)
+      }
+
+      80% {
+        transform: rotate(70deg)
+      }
+
+      100% {
+        transform: rotate(0)
+      }
+    }
+
+    @keyframes goldFloat {
+      0% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+
+      45% {
+        opacity: 1;
+        transform: scale(1.5) translateY(-14px);
+      }
+
+      100% {
+        opacity: 0;
+        transform: scale(0.6) translateY(-28px);
+      }
+    }
+
+    .grabbing .arm-left {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: grabL .7s ease-in-out forwards;
+    }
+
+    .grabbing .arm-right {
+      transform-box: fill-box;
+      transform-origin: top center;
+      animation: grabR .7s ease-in-out forwards;
+    }
+
+    .grabbing .held-gold {
+      display: block !important;
+      animation: goldFloat .7s ease-out forwards;
+    }
+
+    /* Idle subtle breathe */
+    @keyframes breathe {
+
+      0%,
+      100% {
+        transform: scaleY(1)
+      }
+
+      50% {
+        transform: scaleY(1.05)
+      }
+    }
+
+    .idle .body-rect {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: breathe 2.5s ease-in-out infinite;
+    }
+  </style>
+</head>
+
+<body>
+  <!-- SVG Definitions -->
+  <svg style="display: none;">
+    <symbol id="icon-wumpus" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="45" fill="#1a0505" stroke="#ff3333" stroke-width="2" />
+      <path d="M20,40 Q30,60 50,60 Q70,60 80,40" fill="none" stroke="#fff" stroke-width="3" />
+      <circle cx="35" cy="45" r="5" fill="#ff0000" />
+      <circle cx="65" cy="45" r="5" fill="#ff0000" />
+      <path d="M30,70 Q50,90 70,70" fill="none" stroke="#fff" stroke-width="3" />
+      <path d="M20,30 L35,40 M80,30 L65,40" stroke="#fff" stroke-width="2" /> <!-- Horns -->
+    </symbol>
+
+    <symbol id="icon-pit" viewBox="0 0 100 100">
+      <defs>
+        <radialGradient id="pitGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#7a1a00" />
+          <stop offset="60%" stop-color="#c0390a" />
+          <stop offset="100%" stop-color="#ff6a00" />
+        </radialGradient>
+      </defs>
+      <circle cx="50" cy="50" r="45" fill="url(#pitGrad)" />
+      <circle cx="50" cy="50" r="22" fill="#3d0d00" opacity="0.9" />
+    </symbol>
+
+    <symbol id="icon-gold" viewBox="0 0 100 100">
+      <path d="M50,15 C30,15 20,35 25,50 L20,85 L80,85 L75,50 C80,35 70,15 50,15 Z" fill="#ffd700" stroke="#ceb008"
+        stroke-width="2" />
+      <text x="50" y="70" font-family="Cinzel" font-size="40" fill="#1a472a" text-anchor="middle"
+        font-weight="bold">$</text>
+      <!-- Sparkles -->
+      <path d="M20,30 L25,25 L30,30 L25,35 Z" fill="#fff" />
+      <path d="M80,30 L85,25 L90,30 L85,35 Z" fill="#fff" />
+    </symbol>
+
+    <symbol id="icon-breeze" viewBox="0 0 100 100">
+      <path d="M20,50 Q40,20 60,50 T90,50" fill="none" stroke="#00bfff" stroke-width="4" stroke-linecap="round" />
+      <path d="M10,70 Q40,40 70,70" fill="none" stroke="#00bfff" stroke-width="4" stroke-linecap="round"
+        opacity="0.6" />
+      <title>Breeze</title>
+    </symbol>
+
+    <symbol id="icon-stench" viewBox="0 0 100 100">
+      <path d="M50,20 Q70,10 80,40 Q90,80 50,90 Q10,80 20,40 Q30,10 50,20 Z" fill="none" stroke="#68d391"
+        stroke-width="3" />
+      <circle cx="35" cy="45" r="5" fill="#68d391" />
+      <circle cx="65" cy="45" r="5" fill="#68d391" />
+      <path d="M48,60 L52,60 L50,65 Z" fill="#68d391" /> <!-- Nose -->
+      <title>Stench</title>
+    </symbol>
+
+    <!-- Robot Agent Icon -->
+    <symbol id="icon-robot" viewBox="0 0 100 120">
+      <!-- Antenna -->
+      <line x1="50" y1="6" x2="50" y2="18" stroke="#a8d5b5" stroke-width="3" stroke-linecap="round" />
+      <circle cx="50" cy="5" r="4" fill="#ffd6a5" />
+      <!-- Head -->
+      <rect x="28" y="18" width="44" height="36" rx="14" ry="14" fill="#b2e0c8" stroke="#7ec8a0" stroke-width="2" />
+      <!-- Eyes -->
+      <circle cx="39" cy="34" r="6" fill="#fff" />
+      <circle cx="61" cy="34" r="6" fill="#fff" />
+      <circle cx="40" cy="35" r="3" fill="#4a90a4" />
+      <circle cx="62" cy="35" r="3" fill="#4a90a4" />
+      <!-- Cheeks -->
+      <circle cx="32" cy="42" r="4" fill="#ffb3a0" opacity="0.7" />
+      <circle cx="68" cy="42" r="4" fill="#ffb3a0" opacity="0.7" />
+      <!-- Body -->
+      <rect x="32" y="56" width="36" height="34" rx="10" ry="10" fill="#c8eada" stroke="#7ec8a0" stroke-width="2" />
+      <!-- Chest button -->
+      <rect x="43" y="64" width="14" height="9" rx="3" fill="#ffd6a5" stroke="#f0a878" stroke-width="1.5" />
+      <!-- Feet -->
+      <rect x="34" y="90" width="13" height="12" rx="4" fill="#b2e0c8" stroke="#7ec8a0" stroke-width="1.5" />
+      <!-- Direction indicator arrow on body -->
+      <polygon points="50,58 43,68 57,68" fill="#7ec8a0" opacity="0.8" />
+      <rect x="53" y="90" width="13" height="12" rx="4" fill="#b2e0c8" stroke="#7ec8a0" stroke-width="1.5" />
+    </symbol>
+  </svg>
+
+  <div class="container">
+    <!-- Premium Header -->
+    <header>
+      <h1>
+        <span class="header-icon skull">💀</span>
+        WUMPUS WORLD
+        <span class="header-icon gem">💎</span>
+      </h1>
+      <div class="subtitle">Navigate the treacherous cave. Find the gold. Escape alive.</div>
+
+      <!-- Contextual Legend -->
+      <div class="legend">
+        <div class="legend-item">
+          <!-- Wumpus Icon SVG -->
+          <svg class="legend-icon" viewBox="0 0 100 100">
+            <use href="#icon-wumpus" />
+          </svg>
+          <span class="legend-text">Wumpus</span>
+        </div>
+        <div class="legend-item">
+          <!-- Pit Icon SVG -->
+          <svg class="legend-icon" viewBox="0 0 100 100">
+            <use href="#icon-pit" />
+          </svg>
+          <span class="legend-text">Pit</span>
+        </div>
+        <div class="legend-item">
+          <!-- Gold Icon SVG -->
+          <svg class="legend-icon" viewBox="0 0 100 100">
+            <use href="#icon-gold" />
+          </svg>
+          <span class="legend-text">Gold</span>
+        </div>
+        <div class="legend-item" style="color: #00bfff">
+          <svg class="legend-icon small" viewBox="0 0 100 100" style="stroke:#00bfff;">
+            <use href="#icon-breeze" />
+          </svg>
+          <span class="legend-text">Breeze = Pit nearby</span>
+        </div>
+        <div class="legend-item" style="color: #68d391">
+          <svg class="legend-icon small" viewBox="0 0 100 100" style="stroke:#68d391;">
+            <use href="#icon-stench" />
+          </svg>
+          <span class="legend-text">Stench = Wumpus nearby</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="game-area">
+      <div id="grid" class="grid">
+        <!-- Javascript will populate this -->
+      </div>
+
+      <div class="controls-container">
+        <div class="info-panel">
+          <div class="stat-box">
+            <span class="stat-label">SCORE</span>
+            <span id="score" class="stat-value">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">STATUS</span>
+            <span id="game-status" class="stat-value">Active</span>
+          </div>
+          <div id="messages" class="message-log"></div>
+        </div>
+
+        <div class="mobile-controls">
+          <button class="btn-start" onclick="startGame()">NEW GAME</button>
+
+          <div class="control-pad">
+            <div class="pad-row">
+              <button class="btn-move" onclick="doAction('TurnLeft')">↺</button>
+              <button class="btn-move main" onclick="doAction('Move')">▲</button>
+              <button class="btn-move" onclick="doAction('TurnRight')">↻</button>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button class="btn-action gold" onclick="doAction('Grab')">GRAB</button>
+            <button class="btn-action shoot" onclick="doAction('Shoot')">SHOOT</button>
+            <button class="btn-action climb" onclick="doAction('Climb')">CLIMB</button>
+          </div>
+
+          <button class="btn-ai" onclick="aiStep()">AI STEP</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SIZE = 4;
+    let gameState = null;
+    let agentAnimClass = 'idle';
+    let animTimeout = null;
+
+    function buildAgentSVG(rot, animClass) {
+      return `<svg class="agent-svg ${animClass}"
+        style="transform:rotate(${rot}deg);transform-origin:center;width:72px;height:72px;"
+        viewBox="0 0 100 105" xmlns="http://www.w3.org/2000/svg">
+        <g class="body-group">
+          <!-- Legs -->
+          <rect class="leg-left"  x="35" y="61" width="12" height="26" rx="6" fill="#3d74c7" stroke="#2a5499" stroke-width="1.5"/>
+          <rect class="leg-right" x="53" y="61" width="12" height="26" rx="6" fill="#3d74c7" stroke="#2a5499" stroke-width="1.5"/>
+          <!-- Shoes -->
+          <ellipse class="shoe-left"  cx="41" cy="89" rx="11" ry="5" fill="#1a1a2e"/>
+          <ellipse class="shoe-right" cx="59" cy="89" rx="11" ry="5" fill="#1a1a2e"/>
+          <!-- Body -->
+          <rect class="body-rect" x="33" y="33" width="34" height="29" rx="10" fill="#5b8cdb" stroke="#3d74c7" stroke-width="2"/>
+          <!-- Shirt pocket -->
+          <rect x="44" y="41" width="12" height="8" rx="3" fill="#4a7bc7" stroke="#3d74c7" stroke-width="1"/>
+          <!-- Arms -->
+          <rect class="arm-left"  x="18" y="34" width="13" height="22" rx="6" fill="#ffd6a5" stroke="#e8956c" stroke-width="1.5"/>
+          <rect class="arm-right" x="69" y="34" width="13" height="22" rx="6" fill="#ffd6a5" stroke="#e8956c" stroke-width="1.5"/>
+          <!-- Gold coin (hidden by default, shown + animated during Grab) -->
+          <g class="held-gold" style="display:none; transform-origin:50px 22px;">
+            <circle cx="50" cy="22" r="9" fill="#ffd700" stroke="#ceb008" stroke-width="2"/>
+            <text x="50" y="27" text-anchor="middle" font-size="11" fill="#7a5c00" font-weight="bold">$</text>
+          </g>
+          <!-- Head -->
+          <circle cx="50" cy="19" r="15" fill="#ffd6a5" stroke="#e8956c" stroke-width="1.5"/>
+          <!-- Hair -->
+          <path d="M36,17 Q50,1 64,17 Q60,5 50,4 Q40,5 36,17Z" fill="#7a4f2d"/>
+          <!-- Eyes -->
+          <circle cx="44" cy="17" r="3" fill="#222"/>
+          <circle cx="56" cy="17" r="3" fill="#222"/>
+          <!-- Eye shine -->
+          <circle cx="45" cy="16" r="1.2" fill="#fff"/>
+          <circle cx="57" cy="16" r="1.2" fill="#fff"/>
+          <!-- Smile -->
+          <path d="M44,24 Q50,30 56,24" fill="none" stroke="#c4703f" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </svg>`;
+    }
+
+    async function startGame() {
+      try {
+        const res = await fetch('/api/start', { method: 'POST' });
+        gameState = await res.json();
+        render();
+        log("Welcome to Wumpus World.");
+      } catch (e) {
+        log("Error starting game. Make sure server is running.");
+        console.error(e);
+      }
+    }
+
+    async function doAction(action) {
+      if (!gameState || gameState.game_over) return;
+      // Show walk animation immediately before waiting for server
+      if (action === 'Move') { agentAnimClass = 'walking'; render(); }
+      const res = await fetch('/api/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      gameState = await res.json();
+      if (action === 'Grab') agentAnimClass = 'grabbing';
+      else if (action !== 'Move') agentAnimClass = 'idle';
+      render();
+      checkEvents();
+      // Reset to idle after animation completes
+      if (animTimeout) clearTimeout(animTimeout);
+      const delay = action === 'Grab' ? 750 : 420;
+      animTimeout = setTimeout(() => { agentAnimClass = 'idle'; render(); }, delay);
+    }
+
+    async function aiStep() {
+      if (!gameState || gameState.game_over) return;
+      const res = await fetch('/api/ai-step', { method: 'POST' });
+      gameState = await res.json();
+      const act = gameState.last_action;
+      if (act === 'Move') agentAnimClass = 'walking';
+      else if (act === 'Grab') agentAnimClass = 'grabbing';
+      else agentAnimClass = 'idle';
+      render();
+      if (act) log(`AI: ${act}`);
+      checkEvents();
+      if (animTimeout) clearTimeout(animTimeout);
+      const delay = act === 'Grab' ? 750 : 420;
+      animTimeout = setTimeout(() => { agentAnimClass = 'idle'; render(); }, delay);
+    }
+
+    function checkEvents() {
+      if (gameState.action_result && gameState.action_result.Scream) {
+        log("SCREAM! The Wumpus has fallen!");
+      }
+      if (gameState.game_over) {
+        log("Game Over. Final Score: " + gameState.score);
+      }
+    }
+
+    function log(msg) {
+      const el = document.getElementById('messages');
+      el.innerText = msg;
+    }
+
+    function render() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+
+      document.getElementById('score').innerText = gameState.score;
+      const statusEl = document.getElementById('game-status');
+      statusEl.innerText = gameState.game_over ? "FINISHED" : "ACTIVE";
+      statusEl.className = 'stat-value ' + (gameState.game_over ? "status-dead" : "status-valid");
+
+      // Render Grid (0,3 top left, 0,0 bottom left)
+      for (let y = SIZE - 1; y >= 0; y--) {
+        for (let x = 0; x < SIZE; x++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+
+          // Coordinate
+          const coord = document.createElement('span');
+          coord.className = 'cell-coord';
+          coord.innerText = `${x},${y}`;
+          cell.appendChild(coord);
+
+          // State Checks
+          const isPit = gameState.pits.some(p => p[0] === x && p[1] === y);
+          const isWumpus = gameState.wumpus_pos[0] === x && gameState.wumpus_pos[1] === y;
+          const isGold = gameState.gold_pos && gameState.gold_pos[0] === x && gameState.gold_pos[1] === y;
+          const isAgent = gameState.agent_pos[0] === x && gameState.agent_pos[1] === y;
+
+          // Percepts (Visual) - Checked against all hazards for God Mode view
+          let theoreticalStench = false;
+          let theoreticalBreeze = false;
+
+          const neighbors = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+          neighbors.forEach(([dx, dy]) => {
+            const nx = x + dx, ny = y + dy;
+            if (gameState.wumpus_pos[0] === nx && gameState.wumpus_pos[1] === ny) theoreticalStench = true;
+            if (gameState.pits.some(p => p[0] === nx && p[1] === ny)) theoreticalBreeze = true;
+          });
+
+          // In reference image, effects are shown as icons or borders. 
+          // Breeze = Blue Border + Icon
+          // Stench = Green Border + Icon
+          if (theoreticalBreeze) {
+            cell.classList.add('breeze-effect');
+            const ind = document.createElement('div');
+            ind.innerHTML = '<svg viewBox="0 0 100 100"><use href="#icon-breeze"/></svg>';
+            ind.className = 'indicator breeze-ind';
+            cell.appendChild(ind);
+          }
+          if (theoreticalStench) {
+            cell.classList.add('stench-effect');
+            const ind = document.createElement('div');
+            ind.innerHTML = '<svg viewBox="0 0 100 100"><use href="#icon-stench"/></svg>';
+            ind.className = 'indicator stench-ind';
+            cell.appendChild(ind);
+          }
+          if (isPit) cell.classList.add('pit-effect');
+
+          // Entities
+          if (isPit) {
+            const pit = document.createElement('div');
+            pit.className = 'entity-container';
+            pit.innerHTML = '<svg class="entity-svg prop-pit"><use href="#icon-pit"/></svg>';
+            cell.appendChild(pit);
+          }
+          if (isWumpus) {
+            const w = document.createElement('div');
+            w.className = 'entity-container';
+            w.innerHTML = `<svg class="entity-svg prop-wumpus ${gameState.wumpus_alive ? '' : 'dead'}"><use href="#icon-wumpus"/></svg>`;
+            cell.appendChild(w);
+          }
+          if (isGold) {
+            const g = document.createElement('div');
+            g.className = 'entity-container';
+            g.innerHTML = '<svg class="entity-svg prop-gold"><use href="#icon-gold"/></svg>';
+            cell.appendChild(g);
+          }
+          if (isAgent) {
+            const agent = document.createElement('div');
+            agent.className = 'agent';
+            // 0=East→rot90, 1=North→0, 2=West→-90, 3=South→180
+            const dirRot = [90, 0, -90, 180][gameState.agent_dir] || 0;
+            agent.innerHTML = buildAgentSVG(dirRot, agentAnimClass);
+            cell.appendChild(agent);
+          }
+
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    startGame();
+
+    document.addEventListener('keydown', (e) => {
+      if (!gameState || gameState.game_over) return;
+      switch (e.key) {
+        case 'ArrowUp': case 'w': case 'W': doAction('Move'); break;
+        case 'ArrowLeft': case 'a': case 'A': doAction('TurnLeft'); break;
+        case 'ArrowRight': case 'd': case 'D': doAction('TurnRight'); break;
+        case 'g': case 'G': doAction('Grab'); break;
+        case 's': case 'S': doAction('Shoot'); break;
+        case 'c': case 'C': doAction('Climb'); break;
+      }
+    });
+  </script>
+</body>
+
+</html>
